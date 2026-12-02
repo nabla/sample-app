@@ -1,4 +1,8 @@
-import { encodePcm16ToBase64 } from "./encoding.js";
+import {
+  type AudioEncoding,
+  buildAudioFormat,
+  buildCompactAudioFrame,
+} from "./audio.js";
 import { nablaWebSocket } from "../transport/client.js";
 
 export type Speaker =
@@ -24,19 +28,20 @@ export type TranscribeServerMessage =
   | { type: "AUDIO_CHUNK_ACK"; ack_id: number }
   | { type: "TRANSCRIPTION_ACK"; ack_id: number };
 
-export const TRANSCRIBE_ENCODING = "PCM_S16LE" as const;
-export const TRANSCRIBE_SAMPLE_RATE_HZ = 16000;
 export const TRANSCRIBE_STREAM_ID = "stream1";
+// Binary frames name their stream by its position in the CONFIG's `streams`.
+const TRANSCRIBE_STREAM_INDEX = 0;
 export const TRANSCRIBE_SPEECH_LOCALES = ["ENGLISH_US", "FRENCH_FR"] as const;
 
 // #region transcribe-messages
 // The messages a client sends over transcribe-ws.
 
-export function buildTranscribeConfig() {
+export function buildTranscribeConfig(audioEncoding: AudioEncoding) {
   return {
     type: "CONFIG" as const,
-    encoding: TRANSCRIBE_ENCODING,
-    sample_rate: TRANSCRIBE_SAMPLE_RATE_HZ,
+    audio_format: buildAudioFormat(audioEncoding),
+    // Audio chunks are sent as binary frames, not as AUDIO_CHUNK messages.
+    binary_frame_format: "COMPACT" as const,
     speech_locales: TRANSCRIBE_SPEECH_LOCALES,
     streams: [
       {
@@ -49,13 +54,9 @@ export function buildTranscribeConfig() {
   };
 }
 
-export function buildAudioChunk(seqId: number, pcm: Int16Array) {
-  return {
-    type: "AUDIO_CHUNK" as const,
-    stream_id: TRANSCRIBE_STREAM_ID,
-    seq_id: seqId,
-    payload: encodePcm16ToBase64(pcm),
-  };
+// One audio chunk — PCM samples or a single Opus packet — as a binary frame.
+export function buildAudioFrame(seqId: number, audio: Uint8Array): ArrayBuffer {
+  return buildCompactAudioFrame(TRANSCRIBE_STREAM_INDEX, seqId, audio);
 }
 
 export const TRANSCRIBE_END_MESSAGE = {

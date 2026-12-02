@@ -1,6 +1,6 @@
 // Decodes a WAV file and streams it as PCM-16 chunks — used to feed the mock audio
 // source to the streaming APIs.
-import { TRANSCRIBE_SAMPLE_RATE_HZ } from "../api/transcribe.js";
+import { AUDIO_SAMPLE_RATE_HZ } from "../api/audio.js";
 
 export function decodeWavHeader(buffer: ArrayBuffer): {
   sampleRate: number;
@@ -34,15 +34,15 @@ export function decodeWavHeader(buffer: ArrayBuffer): {
 
 // Stream in 100 ms chunks, paced in real time so the server sees a live-like feed.
 const CHUNK_DURATION_MS = 100;
-const CHUNK_SAMPLES = (TRANSCRIBE_SAMPLE_RATE_HZ * CHUNK_DURATION_MS) / 1000;
+const CHUNK_SAMPLES = (AUDIO_SAMPLE_RATE_HZ * CHUNK_DURATION_MS) / 1000;
 
 export async function* streamWavChunks(
   wavBuffer: ArrayBuffer,
 ): AsyncGenerator<Int16Array> {
   const { sampleRate, dataOffset, dataLength } = decodeWavHeader(wavBuffer);
-  if (sampleRate !== TRANSCRIBE_SAMPLE_RATE_HZ) {
+  if (sampleRate !== AUDIO_SAMPLE_RATE_HZ) {
     throw new Error(
-      `WAV is ${sampleRate} Hz but the stream is configured for ${TRANSCRIBE_SAMPLE_RATE_HZ} Hz — ` +
+      `WAV is ${sampleRate} Hz but the stream is configured for ${AUDIO_SAMPLE_RATE_HZ} Hz — ` +
         "chunk pacing and the CONFIG message assume that rate.",
     );
   }

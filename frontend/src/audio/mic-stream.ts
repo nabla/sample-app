@@ -1,4 +1,4 @@
-import { TRANSCRIBE_SAMPLE_RATE_HZ } from "../api/transcribe.js";
+import { AUDIO_SAMPLE_RATE_HZ } from "../api/audio.js";
 // The AudioWorklet must be loaded as a JS module by URL. `?no-inline` tells Vite to
 // emit it as a hashed asset and give us its URL, never an inlined `data:` URL (which
 // `addModule` rejects) — so it can live next to this file instead of `public/`.
@@ -6,7 +6,7 @@ import rawPcm16ProcessorUrl from "./rawPcm16Processor.js?url&no-inline";
 
 const CHUNK_DURATION_MS = 100;
 const CHUNK_SAMPLES =
-  (TRANSCRIBE_SAMPLE_RATE_HZ * CHUNK_DURATION_MS) / 1000;
+  (AUDIO_SAMPLE_RATE_HZ * CHUNK_DURATION_MS) / 1000;
 
 // #region microphone-stream
 export async function startMicrophoneStream(
@@ -18,7 +18,7 @@ export async function startMicrophoneStream(
   // which one to use.
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
-      sampleRate: TRANSCRIBE_SAMPLE_RATE_HZ,
+      sampleRate: AUDIO_SAMPLE_RATE_HZ,
       channelCount: 1,
       echoCancellation: false,
       noiseSuppression: false,
@@ -26,7 +26,7 @@ export async function startMicrophoneStream(
   });
 
   const audioCtx = new AudioContext({
-    sampleRate: TRANSCRIBE_SAMPLE_RATE_HZ,
+    sampleRate: AUDIO_SAMPLE_RATE_HZ,
   });
   await audioCtx.audioWorklet.addModule(rawPcm16ProcessorUrl);
 

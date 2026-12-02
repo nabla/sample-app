@@ -1,1 +1,1 @@
-export const API_VERSION = '2026-11-16';
+export const API_VERSION = 'x-nabla-next';

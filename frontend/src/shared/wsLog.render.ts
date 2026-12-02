@@ -1,3 +1,5 @@
+import { describeCompactAudioFrame } from "../api/audio.js";
+
 // A generic WebSocket message log used by the in-depth pages (transcribe, dictate).
 // It splits high-volume audio frames into their own tab so the key protocol
 // messages stay readable.
@@ -14,7 +16,22 @@ interface ParsedFrame {
   fields: Record<string, unknown>;
 }
 
-function parseFrame(raw: string): ParsedFrame | null {
+// The only binary frames are the audio chunks we send: show their header fields and
+// their size, which is what differs between PCM and Opus.
+const BINARY_AUDIO_FRAME_TYPE = "AUDIO (binary)";
+
+function parseFrame(raw: string | ArrayBuffer): ParsedFrame | null {
+  if (typeof raw !== "string") {
+    const { streamIndex, seqId, audioBytes } = describeCompactAudioFrame(raw);
+    return {
+      type: BINARY_AUDIO_FRAME_TYPE,
+      fields: {
+        stream_index: streamIndex,
+        seq_id: seqId,
+        audio: `${audioBytes} bytes`,
+      },
+    };
+  }
   try {
     const { type, ...fields } = JSON.parse(raw) as Record<string, unknown>;
     return { type: String(type), fields };
@@ -60,11 +77,11 @@ export function resetLog(): void {
 
 export function addWsMessage(
   direction: "send" | "recv" | "system",
-  message: string,
+  message: string | ArrayBuffer,
 ): void {
   const frame = parseFrame(message);
   const isAudioChunk =
-    frame?.type === "AUDIO_CHUNK" ||
+    frame?.type === BINARY_AUDIO_FRAME_TYPE ||
     frame?.type === "AUDIO_CHUNK_ACK" ||
     frame?.type === "TRANSCRIPTION_ACK";
   const logId = isAudioChunk ? "ws-log-audio" : "ws-log-key";
@@ -88,7 +105,9 @@ export function addWsMessage(
   arrowSpan.textContent = arrow;
   const textSpan = document.createElement("span");
   textSpan.className = "text-grey-250";
-  textSpan.textContent = frame ? formatFrame(frame) : shortenUuids(message);
+  textSpan.textContent = frame
+    ? formatFrame(frame)
+    : shortenUuids(String(message));
   row.appendChild(arrowSpan);
   row.appendChild(textSpan);
   logElement.appendChild(row);

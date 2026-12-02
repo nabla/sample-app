@@ -1,23 +1,32 @@
+import type { AudioEncoding } from "../api/audio.js";
 import {
-  buildAudioChunk,
+  buildAudioFrame,
   buildTranscribeConfig,
   connectTranscribeWebSocket,
   TRANSCRIBE_END_MESSAGE,
   type TranscribeServerMessage,
   type TranscriptItem,
 } from "../api/transcribe.js";
+import {
+  type AudioPacketEncoder,
+  createAudioPacketEncoder,
+  preferredAudioEncoding,
+} from "../audio/audio-encoder.js";
 import { BufferedAudioStream, type BufferStats } from "./buffered-stream.js";
 import { Transcript } from "./transcript.js";
 import type { WebSocketInterface } from "../transport/websocket-interface.js";
 
 // A live transcription session. It owns the accumulated transcript and the current
-// connection; push PCM in with sendAudio(), get items out via onTranscriptItem(). A
+// connection; push PCM in with sendAudio() — it is encoded to the stream's audio
+// encoding on the way out — and get items out via onTranscriptItem(). A
 // session can span several streams — stop() ends the current one, keeping the
 // transcript, start() opens a fresh one and keeps accumulating.
 export class TranscriptionSession {
   private transcript = new Transcript();
   private socket: WebSocketInterface | null = null;
   private bufferedAudioStream: BufferedAudioStream | null = null;
+  private audioEncoding: AudioEncoding = "PCM_S16LE";
+  private encoder: AudioPacketEncoder | null = null;
 
   // Items are shifted onto a session-wide timeline by timelineBaseMs. Each new socket —
   // a new take or a reconnect — snapshots it to where the transcript currently ends, so
@@ -48,11 +57,22 @@ export class TranscriptionSession {
     this.timelineBaseMs = 0;
   }
 
-  // Open a fresh stream (new socket + buffer, CONFIG sent).
+  // Open a fresh stream (new socket + buffer + encoder, CONFIG sent), streaming Opus
+  // unless told otherwise or the browser can't encode it.
   // The accumulated transcript is kept, so start() after stop() continues it.
-  async start(): Promise<void> {
+  async start(audioEncoding?: AudioEncoding): Promise<void> {
+    this.audioEncoding = audioEncoding ?? (await preferredAudioEncoding());
+    this.encoder?.close();
     const socket = await this.startNewSocket();
-    this.bufferedAudioStream = new BufferedAudioStream(socket);
+    const bufferedAudioStream = new BufferedAudioStream(socket);
+    this.bufferedAudioStream = bufferedAudioStream;
+    // The encoder's packets are numbered and buffered as they come out. With Opus
+    // they don't match the PCM chunks that went in: 100 ms chunks, 60 ms packets.
+    this.encoder = createAudioPacketEncoder(this.audioEncoding, (packet) =>
+      bufferedAudioStream.send(packet.durationMs, (seqId) =>
+        buildAudioFrame(seqId, packet.bytes),
+      ),
+    );
   }
 
   // New socket, same buffer → replay the un-acked audio to recover a dropped stream.
@@ -67,6 +87,12 @@ export class TranscriptionSession {
 
   // Graceful end: send END and wait for the server to flush the transcript & close.
   async stop(): Promise<void> {
+    // The encoder may still hold the end of the audio: get it out before END.
+    const encoder = this.encoder;
+    this.encoder = null;
+    await encoder?.flush();
+    encoder?.close();
+
     const socket = this.socket;
     if (!socket) {
       return;
@@ -85,7 +111,7 @@ export class TranscriptionSession {
   }
 
   sendAudio(pcm: Int16Array): void {
-    this.bufferedAudioStream?.send((seqId) => buildAudioChunk(seqId, pcm));
+    this.encoder?.encode(pcm);
   }
 
   // Start a new socket and wire it up
@@ -97,7 +123,7 @@ export class TranscriptionSession {
     const socket = await this.socketFactory();
     this.socket = socket;
     this.listen(socket);
-    this.send(buildTranscribeConfig());
+    this.send(buildTranscribeConfig(this.audioEncoding));
     return socket;
   }
 

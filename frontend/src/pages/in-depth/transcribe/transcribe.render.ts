@@ -1,6 +1,10 @@
 import type { AudioSource } from "../../../audio/audio-source.js";
 import type { TranscriptItem } from "../../../api/transcribe.js";
 
+export {
+  initAudioEncodingSelect,
+  readAudioEncodingSelection,
+} from "../../../shared/audioEncoding.render.js";
 export { renderCodeSnippets } from "../../../shared/codeSnippets.render.js";
 // The WebSocket log and code-snippet rendering are generic and shared with the
 // dictate page; re-exported here so this stays the transcribe page's single

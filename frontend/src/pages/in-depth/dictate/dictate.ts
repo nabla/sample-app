@@ -1,7 +1,9 @@
+import type { AudioEncoding, AudioPacket } from "../../../api/audio.js";
+import audioApiSource from "../../../api/audio.ts?raw";
 import {
   type AsyncCorrection,
   type AudioChunkAck,
-  buildDictateAudioChunk,
+  buildDictateAudioFrame,
   buildDictateConfig,
   connectDictateWebSocket,
   DICTATE_END_MESSAGE,
@@ -9,6 +11,11 @@ import {
   type DictateServerMessage,
 } from "../../../api/dictate.js";
 import dictateApiSource from "../../../api/dictate.ts?raw";
+import {
+  type AudioPacketEncoder,
+  createAudioPacketEncoder,
+} from "../../../audio/audio-encoder.js";
+import audioEncoderSource from "../../../audio/audio-encoder.ts?raw";
 import { startMicrophoneStream } from "../../../audio/mic-stream.js";
 import micStreamSource from "../../../audio/mic-stream.ts?raw";
 import rawPcm16ProcessorSource from "../../../audio/rawPcm16Processor.js?raw";
@@ -21,6 +28,8 @@ import {
   applyDictationCorrection,
   clearNote,
   getNoteText,
+  initAudioEncodingSelect,
+  readAudioEncodingSelection,
   readLocaleSelection,
   renderCodeSnippets,
   renderLocaleOptions,
@@ -48,25 +57,37 @@ const CODE_SNIPPETS = [
     region: "pcm16-worklet",
   },
   {
-    title: "3. Open the socket with auth",
+    title: "3. Encode the PCM chunks to Opus packets",
+    file: "audio/audio-encoder.ts",
+    source: audioEncoderSource,
+    region: "opus-encoder",
+  },
+  {
+    title: "4. Open the socket with auth",
     file: "transport/client.ts",
     source: clientSource,
     region: "nabla-websocket",
   },
   {
-    title: "4. Build the CONFIG and audio-chunk messages",
+    title: "5. Build the CONFIG message and the audio frames",
     file: "api/dictate.ts",
     source: dictateApiSource,
     region: "dictate-messages",
   },
   {
-    title: "5. Receive DICTATED_TEXT & apply async corrections",
+    title: "6. Describe the audio format & pack audio into binary frames",
+    file: "api/audio.ts",
+    source: audioApiSource,
+    region: "audio-wire-format",
+  },
+  {
+    title: "7. Receive DICTATED_TEXT & apply async corrections",
     file: "pages/in-depth/dictate/dictate.ts",
     source: dictatePageSource,
     region: "dictate-receive",
   },
   {
-    title: "6. Pace sending with audio-chunk ACKs",
+    title: "8. Pace sending with audio-chunk ACKs",
     file: "pages/in-depth/dictate/dictate.ts",
     source: dictatePageSource,
     region: "dictate-pacing",
@@ -75,6 +96,8 @@ const CODE_SNIPPETS = [
 
 let socket: WebSocket | null = null;
 let microphone: { stop: () => void } | null = null;
+// Turns the microphone's PCM chunks into the packets to stream (Opus or PCM).
+let encoder: AudioPacketEncoder | null = null;
 let finalizing = false;
 
 // After we send END the server flushes its remaining dictated texts and then closes
@@ -90,49 +113,58 @@ function armServerClosed(): void {
 
 // #region dictate-pacing
 // dictate-ws acknowledges audio chunks and accepts at most ~10s of un-acked audio
-// before erroring. We send chunks as the microphone produces them, but hold back
-// once too many are outstanding and drain the backlog as ACKs arrive. (This is the
+// before erroring. We send packets as the encoder produces them, but hold back once
+// too much audio is outstanding and drain the backlog as ACKs arrive. (This is the
 // lightweight version — the transcribe page shows full buffering + reconnect.)
-const MAX_UNACKED_CHUNKS = 90; // ~9s at 100ms per chunk, just under the server's 10s limit
+// The limit is on the audio duration, not on a number of chunks: a PCM chunk holds
+// 100 ms here, an Opus packet 60 ms.
+const MAX_UNACKED_AUDIO_MS = 9_000; // just under the server's 10s limit
 let nextSeqId = 0;
-let lastAckId = -1;
-const pendingChunks: Int16Array[] = [];
+const pendingPackets: AudioPacket[] = []; // not sent yet
+const unackedPackets: { seqId: number; durationMs: number }[] = []; // sent, awaiting an ACK
+let unackedAudioMs = 0;
 
 function resetPacing(): void {
   nextSeqId = 0;
-  lastAckId = -1;
-  pendingChunks.length = 0;
+  pendingPackets.length = 0;
+  unackedPackets.length = 0;
+  unackedAudioMs = 0;
 }
 
-function queueAudioChunk(chunk: Int16Array): void {
-  pendingChunks.push(chunk);
-  drainPendingChunks();
+function queueAudioPacket(packet: AudioPacket): void {
+  pendingPackets.push(packet);
+  drainPendingPackets();
 }
 
-function drainPendingChunks(): void {
+function drainPendingPackets(): void {
   while (
     socket?.readyState === WebSocket.OPEN &&
-    pendingChunks.length > 0 &&
-    nextSeqId - lastAckId < MAX_UNACKED_CHUNKS
+    pendingPackets.length > 0 &&
+    unackedAudioMs < MAX_UNACKED_AUDIO_MS
   ) {
-    const message = buildDictateAudioChunk(
-      nextSeqId++,
-      pendingChunks.shift()!,
-    );
-    socket.send(JSON.stringify(message));
-    addWsMessage("send", JSON.stringify(message));
+    const { bytes, durationMs } = pendingPackets.shift()!;
+    const seqId = nextSeqId++;
+    const frame = buildDictateAudioFrame(seqId, bytes);
+    socket.send(frame);
+    addWsMessage("send", frame);
+    unackedPackets.push({ seqId, durationMs });
+    unackedAudioMs += durationMs;
   }
 }
 
+// ACKs are cumulative: ack_id acknowledges every chunk up to and including it.
 function handleAck(ackId: number): void {
-  lastAckId = ackId;
-  drainPendingChunks();
+  while (unackedPackets.length > 0 && unackedPackets[0].seqId <= ackId) {
+    unackedAudioMs -= unackedPackets.shift()!.durationMs;
+  }
+  drainPendingPackets();
 }
 // #endregion dictate-pacing
 
 function main(): void {
   initPageChrome();
   renderLocaleOptions();
+  void initAudioEncodingSelect();
   setIdleState();
   renderCodeSnippets(
     CODE_SNIPPETS.map((snippet) => ({
@@ -158,11 +190,15 @@ export async function startDictation(): Promise<void> {
   setLoadingState();
   try {
     const locale = readLocaleSelection();
+    const audioEncoding = readAudioEncodingSelection();
     const noteText = getNoteText();
     resetLog();
     switchWsTab("key");
     resetPacing();
-    microphone = await startMicrophoneStream((chunk) => queueAudioChunk(chunk));
+    // Microphone → encoder → pacing queue → socket.
+    const audioEncoder = createAudioPacketEncoder(audioEncoding, queueAudioPacket);
+    encoder = audioEncoder;
+    microphone = await startMicrophoneStream((chunk) => audioEncoder.encode(chunk));
     updateWsStatus("connecting");
     socket = await connectDictateWebSocket();
     updateWsStatus("connected");
@@ -170,13 +206,14 @@ export async function startDictation(): Promise<void> {
     armServerClosed();
     attachSocketHandlers();
     // send the config before sending any audio
-    sendConfig(locale, noteText);
-    drainPendingChunks();
+    sendConfig(locale, noteText, audioEncoding);
+    drainPendingPackets();
     setRecordingState();
   } catch (error) {
     alert(error instanceof Error ? error.message : String(error))
     microphone?.stop();
     microphone = null;
+    closeEncoder();
     socket?.close();
     socket = null;
     setIdleState();
@@ -192,6 +229,9 @@ export async function pauseDictation(): Promise<void> {
   finalizing = true;
   microphone?.stop();
   microphone = null;
+  // The encoder may still hold the end of the audio: get it out before END.
+  await encoder?.flush();
+  closeEncoder();
   if (socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(DICTATE_END_MESSAGE));
     addWsMessage("send", JSON.stringify(DICTATE_END_MESSAGE));
@@ -207,11 +247,17 @@ export function clearDictation(): void {
   clearNote();
 }
 
+function closeEncoder(): void {
+  encoder?.close();
+  encoder = null;
+}
+
 function sendConfig(
   locale: Parameters<typeof buildDictateConfig>[0],
   noteText: string,
+  audioEncoding: AudioEncoding,
 ): void {
-  const config = buildDictateConfig(locale, noteText);
+  const config = buildDictateConfig(locale, noteText, audioEncoding);
   socket?.send(JSON.stringify(config));
   addWsMessage("send", JSON.stringify(config));
 }
@@ -241,6 +287,7 @@ function attachSocketHandlers(): void {
     if (!finalizing) {
       microphone?.stop();
       microphone = null;
+      closeEncoder();
       socket = null;
       setIdleState();
     }

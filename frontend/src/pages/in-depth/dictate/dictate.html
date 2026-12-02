@@ -20,7 +20,7 @@
           <span class="text-xs font-mono bg-grey-100 text-grey-300 border border-grey-200 px-2 py-1 rounded">WebSocket</span>
           <span class="text-xs font-mono bg-grey-100 text-grey-300 border border-grey-200 px-2 py-1 rounded">wss://.../dictate-ws</span>
         </div>
-        <p class="text-sm text-grey-300 max-w-2xl">Live clinical dictation. Streams PCM-16 audio over WebSocket and returns dictated text segments to append directly into the note — punctuation is spoken explicitly ("period", "comma").</p>
+        <p class="text-sm text-grey-300 max-w-2xl">Live clinical dictation. Streams Opus or PCM-16 audio over WebSocket, as binary frames, and returns dictated text segments to append directly into the note — punctuation is spoken explicitly ("period", "comma").</p>
       </div>
     </div>
   </div>
@@ -45,6 +45,13 @@
           <div>
             <label class="block text-xs font-medium text-grey-300 mb-1.5">Dictation locale</label>
             <select id="dictate-locale" class="w-full px-3 py-1.5 text-sm border border-grey-200 rounded-lg bg-white"></select>
+          </div>
+          <div class="mt-4">
+            <label class="block text-xs font-medium text-grey-300 mb-1.5">Audio encoding</label>
+            <select id="audio-encoding" class="w-full px-3 py-1.5 text-sm border border-grey-200 rounded-lg bg-white">
+              <option value="OPUS">Opus — compressed, about 10× less upload</option>
+              <option value="PCM_S16LE">PCM 16-bit — uncompressed</option>
+            </select>
           </div>
           <p class="text-xs text-grey-250 mt-3">Punctuation mode is <span class="font-mono text-grey-300">EXPLICIT</span>.</p>
         </div>
