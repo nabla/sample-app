@@ -40,8 +40,8 @@ export class BufferedAudioStream {
   // Limitation: this recovers only audio that was still un-acked when the socket dropped.
   // Audio the server already acked but hadn't yet turned into FINAL transcript items is
   // gone from the buffer (we drop chunks on ACK), so those finals aren't recovered on an
-  // unexpected close. A production app would make sure to keep the audio chunks until the
-  // final transcript item corresponding to that audio chunk is received.
+  // unexpected close. A production app would keep each audio chunk until the server's
+  // TRANSCRIPTION_ACK covers it, and drop the draft transcript items on reconnect.
   reconnect(socket: WebSocketInterface): void {
     this.ws = socket;
     this.sentCount = 0;
