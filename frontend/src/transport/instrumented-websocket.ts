@@ -14,7 +14,10 @@ export class InstrumentedWebSocket implements WebSocketInterface {
 
   constructor(
     private readonly openSocket: () => Promise<WebSocket>,
-    private readonly onFrame: (direction: "send" | "recv", raw: string) => void,
+    private readonly onFrame: (
+      direction: "send" | "recv",
+      raw: string | ArrayBuffer,
+    ) => void,
     private readonly onStatus: (status: ConnectionStatus) => void,
     private readonly getReceiveLatencyMs: () => number = () => 0,
   ) {}
@@ -37,7 +40,7 @@ export class InstrumentedWebSocket implements WebSocketInterface {
     return this.socket?.readyState ?? WebSocket.CONNECTING;
   }
 
-  send(data: string): void {
+  send(data: string | ArrayBuffer): void {
     this.onFrame("send", data);
     this.socket?.send(data);
   }

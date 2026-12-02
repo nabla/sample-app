@@ -1,4 +1,8 @@
-import { encodePcm16ToBase64 } from "./encoding.js";
+import {
+  type AudioEncoding,
+  buildAudioFormat,
+  buildCompactAudioFrame,
+} from "./audio.js";
 import { nablaWebSocket } from "../transport/client.js";
 
 export type DictationLocale =
@@ -28,9 +32,6 @@ export type DictateServerMessage =
   | AsyncCorrection
   | { type: string };
 
-export const DICTATE_ENCODING = "PCM_S16LE" as const;
-export const DICTATE_SAMPLE_RATE_HZ = 16000;
-
 // dictate-ws supports a single dictation locale (unlike transcribe-ws, which takes
 // an array of speech locales). Drives the locale picker on the page.
 export const DICTATE_LOCALES: { value: DictationLocale; label: string }[] = [
@@ -42,11 +43,16 @@ export const DICTATE_LOCALES: { value: DictationLocale; label: string }[] = [
 // #region dictate-messages
 // The messages a client sends over dictate-ws.
 
-export function buildDictateConfig(locale: DictationLocale, noteText: string) {
+export function buildDictateConfig(
+  locale: DictationLocale,
+  noteText: string,
+  audioEncoding: AudioEncoding,
+) {
   return {
     type: "CONFIG" as const,
-    encoding: DICTATE_ENCODING,
-    sample_rate: DICTATE_SAMPLE_RATE_HZ,
+    audio_format: buildAudioFormat(audioEncoding),
+    // Audio chunks are sent as binary frames, not as AUDIO_CHUNK messages.
+    binary_frame_format: "COMPACT" as const,
     dictation_locale: locale,
     // EXPLICIT means the provider dictates punctuation out loud ("period", "comma").
     punctuation_mode: "EXPLICIT" as const,
@@ -63,12 +69,13 @@ export function buildDictateConfig(locale: DictationLocale, noteText: string) {
   };
 }
 
-export function buildDictateAudioChunk(seqId: number, pcm: Int16Array) {
-  return {
-    type: "AUDIO_CHUNK" as const,
-    seq_id: seqId,
-    payload: encodePcm16ToBase64(pcm),
-  };
+// One audio chunk — PCM samples or a single Opus packet — as a binary frame.
+// dictate-ws has a single audio stream: its index is always 0.
+export function buildDictateAudioFrame(
+  seqId: number,
+  audio: Uint8Array,
+): ArrayBuffer {
+  return buildCompactAudioFrame(0, seqId, audio);
 }
 
 export const DICTATE_END_MESSAGE = {

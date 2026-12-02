@@ -2,7 +2,8 @@
 // in custom wrappers for debugging or instrumentation.
 export interface WebSocketInterface {
   readonly readyState: number;
-  send(data: string): void;
+  // Text for the JSON messages, binary for the audio frames.
+  send(data: string | ArrayBuffer): void;
   close(): void;
   onmessage: ((event: MessageEvent<string>) => void) | null;
   addEventListener(type: "close", listener: (event: CloseEvent) => void): void;

@@ -1,3 +1,4 @@
+import audioApiSource from "../../../api/audio.ts?raw";
 import transcribeApiSource from "../../../api/transcribe.ts?raw";
 import bufferedStreamSource from "../../../transcribe/buffered-stream.ts?raw";
 import { connectTranscribeWebSocket } from "../../../api/transcribe.js";
@@ -5,6 +6,7 @@ import {
   InstrumentedWebSocket,
   type ConnectionStatus,
 } from "../../../transport/instrumented-websocket.js";
+import audioEncoderSource from "../../../audio/audio-encoder.ts?raw";
 import { type AudioStream, openAudioStream } from "../../../audio/audio-source.js";
 import micStreamSource from "../../../audio/mic-stream.ts?raw";
 import rawPcm16ProcessorSource from "../../../audio/rawPcm16Processor.js?raw";
@@ -16,6 +18,8 @@ import sessionSource from "../../../transcribe/transcription-session.ts?raw";
 import clientSource from "../../../transport/client.ts?raw";
 import {
   addWsMessage,
+  initAudioEncodingSelect,
+  readAudioEncodingSelection,
   readAudioSourceSelection,
   renderCodeSnippets,
   renderTranscript,
@@ -47,25 +51,37 @@ const CODE_SNIPPETS = [
     region: "pcm16-worklet",
   },
   {
-    title: "3. Open the socket with auth",
+    title: "3. Encode the PCM chunks to Opus packets",
+    file: "audio/audio-encoder.ts",
+    source: audioEncoderSource,
+    region: "opus-encoder",
+  },
+  {
+    title: "4. Open the socket with auth",
     file: "transport/client.ts",
     source: clientSource,
     region: "nabla-websocket",
   },
   {
-    title: "4. Build the CONFIG and audio-chunk messages",
+    title: "5. Build the CONFIG message and the audio frames",
     file: "api/transcribe.ts",
     source: transcribeApiSource,
     region: "transcribe-messages",
   },
   {
-    title: "5. Receive transcript items & detect completion",
+    title: "6. Describe the audio format & pack audio into binary frames",
+    file: "api/audio.ts",
+    source: audioApiSource,
+    region: "audio-wire-format",
+  },
+  {
+    title: "7. Receive transcript items & detect completion",
     file: "transcribe/transcription-session.ts",
     source: sessionSource,
     region: "receive-transcript",
   },
   {
-    title: "6. Buffer & replay on reconnect",
+    title: "8. Buffer & replay on reconnect",
     file: "transcribe/buffered-stream.ts",
     source: bufferedStreamSource,
     region: "buffered-audio-stream",
@@ -85,6 +101,7 @@ let simulatedDisconnect = false;
 function main(): void {
   initPageChrome();
   setStartState();
+  void initAudioEncodingSelect();
   renderCodeSnippets(
     CODE_SNIPPETS.map((snippet) => ({
       title: snippet.title,
@@ -140,7 +157,7 @@ export async function startTranscribing(): Promise<void> {
     resetLatencySpike();
     simulatedDisconnect = false;
     const transcriptionSession = getSession();
-    await transcriptionSession.start();
+    await transcriptionSession.start(readAudioEncodingSelection());
     setRecordingState(audioSource === "wav-file");
     startBufferVisualization(() => transcriptionSession.getBufferStatistics());
     audio = await openAudioStream(audioSource, (pcm) =>

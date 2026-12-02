@@ -1,5 +1,9 @@
 import { DICTATE_LOCALES, type DictationLocale } from "../../../api/dictate.js";
 
+export {
+  initAudioEncodingSelect,
+  readAudioEncodingSelection,
+} from "../../../shared/audioEncoding.render.js";
 export { renderCodeSnippets } from "../../../shared/codeSnippets.render.js";
 // The WebSocket log and code-snippet rendering are generic and shared with the
 // transcribe page.
@@ -68,6 +72,8 @@ export function setRecordingState(): void {
   document.getElementById("recording-dot")?.classList.remove("hidden");
   (document.getElementById("dictate-locale") as HTMLSelectElement).disabled =
     true;
+  (document.getElementById("audio-encoding") as HTMLSelectElement).disabled =
+    true;
   (document.getElementById("dictation-note") as HTMLTextAreaElement).readOnly =
     true;
 }
@@ -80,6 +86,8 @@ export function setIdleState(): void {
   document.getElementById("pause-btn")?.classList.add("hidden");
   document.getElementById("recording-dot")?.classList.add("hidden");
   (document.getElementById("dictate-locale") as HTMLSelectElement).disabled =
+    false;
+  (document.getElementById("audio-encoding") as HTMLSelectElement).disabled =
     false;
   (document.getElementById("dictation-note") as HTMLTextAreaElement).readOnly =
     false;
