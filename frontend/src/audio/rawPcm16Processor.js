@@ -1,7 +1,7 @@
 // #region pcm16-worklet
 
 // An AudioWorklet that converts the browser's Float32 mic samples to PCM_S16LE and
-// emits fixed-size chunks — the encoding and pacing the Nabla streaming APIs require.
+// emits fixed-size chunks — streamed as they are, or encoded to Opus packets first.
 // Loaded via audioWorklet.addModule().
 class RawPcm16Processor extends AudioWorkletProcessor {
   constructor(options) {
