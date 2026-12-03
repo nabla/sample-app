@@ -64,7 +64,9 @@ export function addWsMessage(
 ): void {
   const frame = parseFrame(message);
   const isAudioChunk =
-    frame?.type === "AUDIO_CHUNK" || frame?.type === "AUDIO_CHUNK_ACK";
+    frame?.type === "AUDIO_CHUNK" ||
+    frame?.type === "AUDIO_CHUNK_ACK" ||
+    frame?.type === "TRANSCRIPTION_ACK";
   const logId = isAudioChunk ? "ws-log-audio" : "ws-log-key";
   const logElement = document.getElementById(logId);
   if (!logElement) {

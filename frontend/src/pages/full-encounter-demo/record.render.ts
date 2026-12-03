@@ -127,7 +127,9 @@ export function renderTranscriptItem(item: TranscriptItem): void {
       ? "Doctor> "
       : item.speaker_type === "PATIENT"
         ? "Patient> "
-        : "";
+        : item.speaker_type === "ACCOMPANYING_PERSON"
+          ? "Accompanying person> "
+          : "";
   element.textContent = `[${formatMs(item.start_offset_ms)}..${formatMs(item.end_offset_ms)}] ${speaker}${item.text}`;
   container.appendChild(element);
   container.scrollTop = container.scrollHeight;

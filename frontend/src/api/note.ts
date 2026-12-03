@@ -1,11 +1,24 @@
 import { nablaFetch } from "../transport/client.js";
 import type { TranscriptItem } from "./transcribe.js";
 
+// One clinical problem of a merged Assessment & Plan section.
+export interface NoteSubsection {
+  id: string;
+  title?: string | null;
+  text?: string | null;
+}
+
+// A section holds plain text, except the Assessment & Plan section of templates that
+// merge the two, which holds one subsection per clinical problem.
+export type NoteSectionContent =
+  | { type: "TEXT"; text: string }
+  | { type: "SUBSECTIONS"; subsections: NoteSubsection[] };
+
 // A generated clinical note.
 export interface NoteSection {
   key: string;
   title: string;
-  text: string;
+  content: NoteSectionContent;
 }
 
 export interface ClinicalNote {

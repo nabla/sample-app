@@ -1,7 +1,11 @@
 import { encodePcm16ToBase64 } from "./encoding.js";
 import { nablaWebSocket } from "../transport/client.js";
 
-export type Speaker = "DOCTOR" | "PATIENT" | "UNSPECIFIED";
+export type Speaker =
+  | "DOCTOR"
+  | "PATIENT"
+  | "ACCOMPANYING_PERSON"
+  | "UNSPECIFIED";
 
 export interface TranscriptItem {
   id: string;
@@ -12,10 +16,13 @@ export interface TranscriptItem {
   speaker_type?: Speaker;
 }
 
-// What the server sends back: a transcript item, or a cumulative audio-chunk ack.
+// What the server sends back: a transcript item, or one of the two cumulative acks —
+// AUDIO_CHUNK_ACK once the audio up to ack_id is received, TRANSCRIPTION_ACK once it
+// is fully transcribed.
 export type TranscribeServerMessage =
   | ({ type: "TRANSCRIPT_ITEM" } & TranscriptItem)
-  | { type: "AUDIO_CHUNK_ACK"; ack_id: number };
+  | { type: "AUDIO_CHUNK_ACK"; ack_id: number }
+  | { type: "TRANSCRIPTION_ACK"; ack_id: number };
 
 export const TRANSCRIBE_ENCODING = "PCM_S16LE" as const;
 export const TRANSCRIBE_SAMPLE_RATE_HZ = 16000;
@@ -37,7 +44,7 @@ export function buildTranscribeConfig() {
         speaker_type: "UNSPECIFIED",
       },
     ],
-    enable_audio_chunk_ack: true,
+    enable_acks: true,
     split_by_sentence: true,
   };
 }

@@ -70,7 +70,9 @@ export function renderTranscript(items: TranscriptItem[]): void {
         ? "Doctor> "
         : item.speaker_type === "PATIENT"
           ? "Patient> "
-          : "";
+          : item.speaker_type === "ACCOMPANYING_PERSON"
+            ? "Accompanying person> "
+            : "";
     const time = `[${formatMs(item.start_offset_ms)}..${formatMs(item.end_offset_ms)}]`;
     row.textContent = `${time} ${speaker}${item.text}`;
     container.append(row);

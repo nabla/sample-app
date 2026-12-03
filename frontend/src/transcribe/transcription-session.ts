@@ -112,6 +112,7 @@ export class TranscriptionSession {
     socket.onmessage = (event: MessageEvent<string>) => {
       const message = JSON.parse(event.data) as TranscribeServerMessage;
       if (message.type === "AUDIO_CHUNK_ACK") {
+        // TRANSCRIPTION_ACK, the other kind of ack, is not used by this sample.
         this.bufferedAudioStream?.handlePacketAck({ ack_id: message.ack_id });
       } else if (message.type === "TRANSCRIPT_ITEM") {
         const item = this.shiftToSessionTimeline(message);
